@@ -1,0 +1,16 @@
+# ===== 你的项目依赖 =====
+# 用 uv 或 pip 安装：uv pip install -r requirements.txt
+
+langchain>=1.0
+langchain-core>=1.0
+langchain-community
+langchain-deepseek
+langchain-text-splitters
+langchain-chroma
+
+chromadb
+python-dotenv
+fastapi
+uvicorn[standard]
+pydantic>=2.0
+pytest
