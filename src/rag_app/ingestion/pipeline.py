@@ -12,7 +12,7 @@ from rag_app.retrieval.store import VectorStore
 from rag_app.core.embeddings import get_embeddings
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-
+import logging
 from rag_app import config
 
 log=logging.getLogger(__name__)
