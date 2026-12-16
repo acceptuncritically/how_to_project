@@ -28,7 +28,7 @@ load_dotenv()
 #   3. 路径类型的用 Path，并在模块加载时确保目录存在
 # ----------------------------------------------------------------------
 
-DEEPSEEK_API_KEY: str = os.getenv("DEEPSEEK_API_KEY", "")
+DEEPSEEK_API_KEY: str = os.getenv("DEEPSEEK_API_KEY","")
 
 MODEL_NAME: str = os.getenv("MODEL_NAME", "deepseek-chat")
 
@@ -55,12 +55,21 @@ def validate() -> None:
         你现在是把报错留到调用 API 的那一刻才爆。
         启动时就检查，能省掉 80% 的"为什么跑不起来"。
     """
-    raise NotImplementedError("补完这个函数")
-
+    required={
+        "DEEPSEEK_API_KEY": "DEEPSEEK_API_KEY",
+        "ZHIPU_API_KEY": "ZHIPU_API_KEY",
+    }
+    missing=[name for name,value in required.items() if not value]
+    if missing:
+        raise ValueError(f"缺少配置项：{', '.join(missing)}\n"
+        f"请填写完整的配置项"
+        )
 
 def ensure_dirs() -> None:
     """
     TODO 3：确保 CHROMA_PERSIST_DIR 和 KNOWLEDGE_BASE_DIR 存在
     提示：Path.mkdir(parents=True, exist_ok=True)
     """
-    raise NotImplementedError("补完这个函数")
+    for path in (CHROMA_PERSIST_DIR, KNOWLEDGE_BASE_DIR):
+        # 创建目录
+        path.mkdir(parents=True, exist_ok=True)
