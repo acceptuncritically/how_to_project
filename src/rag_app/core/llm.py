@@ -9,11 +9,12 @@ core/llm.py —— 模型工厂
     两处写 = 两次不一致的机会。以后想加缓存、加重试、换供应商，
     改这里一个函数，全项目生效。
 """
-
+from datetime import time
+import logging
 from langchain_deepseek import ChatDeepSeek
 
 from rag_app import config
-
+log=logging.getLogger(__name__)
 
 def get_llm(temperature: float = 0.7, streaming: bool = True) -> ChatDeepSeek:
     """
@@ -24,10 +25,14 @@ def get_llm(temperature: float = 0.7, streaming: bool = True) -> ChatDeepSeek:
         - api_key 从 config.DEEPSEEK_API_KEY 取
         - 加上 max_retries=3（网络抖动时自动重试）
 
-    注意：这里的 api_key 显式传入，不要依赖系统环境变量。
-          依赖环境变量的问题是——换台电脑就跑不了，而且报错很难懂。
     """
-    raise NotImplementedError("补完这个函数")
+    return ChatDeepSeek(
+        model=config.MODEL_NAME,
+        api_key=config.DEEPSEEK_API_KEY,
+        temperature=temperature,
+        streaming=streaming,
+        max_retries=3,
+    )
 
 
 # ----------------------------------------------------------------------
@@ -43,3 +48,39 @@ def get_llm(temperature: float = 0.7, streaming: bool = True) -> ChatDeepSeek:
 #   你现在 306 个文件里只有 5 个用了 logging。
 #   一旦部署到服务器，print 的输出你根本看不到 —— 这是"上线就瞎"的根源。
 # ----------------------------------------------------------------------
+def invoke_with_retry(chain, payload: dict, retries: int = 3, backoff: float = 1.0):
+    """
+    调用链，失败自动重试，全程记日志。
+
+    参数：
+        chain   : 任何有 .invoke() 的对象
+        payload : 传给 invoke 的输入
+        retries : 重试次数
+        backoff : 每次重试的等待秒数，会翻倍（1s → 2s → 4s）
+    """
+    last_error: Exception | None = None
+
+    for attempt in range(1, retries + 1):
+        started = time.time()
+        try:
+            result = chain.invoke(payload)
+            elapsed = time.time() - started
+
+            # 空结果也要当成失败——这通常意味着内容被拦截了
+            if not result or not str(result).strip():
+                raise ValueError("模型返回空内容")
+
+            log.info("调用成功 | 第 %d 次 | 耗时 %.2fs", attempt, elapsed)
+            return result
+
+        except Exception as exc:
+            last_error = exc
+            log.warning(
+                "调用失败 | 第 %d/%d 次 | %s: %s",
+                attempt, retries, type(exc).__name__, exc,
+            )
+            if attempt < retries:
+                time.sleep(backoff * (2 ** (attempt - 1)))
+
+    log.error("重试 %d 次全部失败", retries)
+    raise RuntimeError(f"模型调用失败，已重试 {retries} 次") from last_error
