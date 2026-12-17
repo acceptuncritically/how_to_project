@@ -15,12 +15,13 @@ retrieval/store.py —— 向量库封装
 
     这就是分层的意义：让错误变得不可能，而不是靠注释提醒别犯错。
 """
-
+import logging
 from langchain_core.embeddings import Embeddings
 from langchain_core.vectorstores import VectorStoreRetriever
-
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
 from rag_app import config
-
+log=logging.getLogger(__name__)
 
 class VectorStore:
     """
@@ -37,12 +38,19 @@ class VectorStore:
           persist_directory 参数传 config.CHROMA_PERSIST_DIR
     """
 
-    def __init__(self, embeddings: Embeddings, persist_dir: str | None = None):
-        raise NotImplementedError("补完 __init__")
-
+    def __init__(self, embeddings: Embeddings, persist_dir: str | None = None,collection:str="default"):
+        self._embeddings = embeddings
+        self._store=Chroma(
+            collection_name=collection,
+            embedding_function=embeddings,
+            persist_directory=str(persist_dir or config.CHROMA_PERSIST_DIR)
+        )
     def add(self, docs) -> int:
-        raise NotImplementedError("补完 add")
-
+        if not docs:
+            log.warning("add() 收到空列表，跳过")
+            return 0
+        self._store.add_documents(docs)
+        return len(docs)
     def as_retriever(self, k: int | None = None) -> VectorStoreRetriever:
         """
         TODO 11：返回检索器
@@ -50,7 +58,19 @@ class VectorStore:
         注意：k 默认从 config.RETRIEVE_TOP_K 取。
               你原来写死了 k=10，这个值应该可配 —— 因为不同文档最优的 k 不一样。
         """
-        raise NotImplementedError("补完 as_retriever")
-
+        return self._store.as_retriever(
+            search_kwargs={"k": k or config.RETRIEVE_TOP_K}
+        )
+    def search(self,query:str,k:int|None=None)->list[Document]:
+        return self._store.similarity_search(query,k=k or config.RETRIEVE_TOP_K)
     def count(self) -> int:
-        raise NotImplementedError("补完 count")
+        try:
+            return self._store._collection.count()
+        except:
+            return -1
+    def reset(self)->None:
+        """清空。开发时反复调试会用到"""
+        try:
+            self._store.reset_collection()
+        except Exception:
+            log.warning("当前 Chroma 版本不支持 reset_collection")
