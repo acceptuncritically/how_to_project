@@ -70,17 +70,17 @@ def invoke_with_retry(chain, payload: dict, retries: int = 3, backoff: float = 1
             if not result or not str(result).strip():
                 raise ValueError("模型返回空内容")
 
-            log.info("调用成功 | 第 %d 次 | 耗时 %.2fs", attempt, elapsed)
+            log.info(f"调用成功 | 第 {attempt} 次 | 耗时 {elapsed:.2f}s")
             return result
 
         except Exception as exc:
             last_error = exc
             log.warning(
-                "调用失败 | 第 %d/%d 次 | %s: %s",
-                attempt, retries, type(exc).__name__, exc,
+                f"调用失败 | 第 {attempt}/{retries} 次 | {type(exc).__name__}: {exc}",
+
             )
             if attempt < retries:
                 time.sleep(backoff * (2 ** (attempt - 1)))
 
-    log.error("重试 %d 次全部失败", retries)
+    log.error(f"重试 {retries} 次全部失败")
     raise RuntimeError(f"模型调用失败，已重试 {retries} 次") from last_error
