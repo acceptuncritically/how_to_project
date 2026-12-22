@@ -1,40 +1,53 @@
-"""
-scripts/ingest.py —— 命令行入库
+"""scripts/ingest.py —— 命令行入库"""
 
-职责：从命令行触发一次完整入库。
-约束：只是一层薄壳，真正的逻辑在 ingestion/pipeline.py。
-
-为什么单独有个 scripts/ 目录：
-    因为"入库"和"问答"是两个独立的使用场景。
-    入库是运维动作（偶尔跑一次），问答是在线服务（一直在跑）。
-    把它们分开，你才能做到「删掉 api/ 目录，入库照样能跑」——
-    这是检验分层是否正确的硬标准。
-"""
-
+import argparse
 import sys
 from pathlib import Path
 
-# 让脚本能 import 到 src/ 下的包（开发期用，装成包之后就不需要了）
-sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+# 开发期让脚本能 import 到 src/ 下的包
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from rag_app import config
-from rag_app.ingestion.pipeline import run
+from rag_app import config  # noqa: E402
+from rag_app.ingestion.pipeline import run  # noqa: E402
 
 
-def main() -> None:
-    """
-    TODO 20：实现命令行入口
+def main() -> int:
+    parser = argparse.ArgumentParser(description="把知识库文档写入向量库")
+    parser.add_argument(
+        "--dir",
+        type=Path,
+        default=None,
+        help=f"知识库目录，默认 {config.KNOWLEDGE_BASE_DIR}",
+    )
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="入库前先清空向量库",
+    )
+    args = parser.parse_args()
 
-    要求：
-        - 支持参数：--dir 指定知识库目录（默认 config.KNOWLEDGE_BASE_DIR）
-        - 支持 --reset 先清空向量库再入库
-        - 结束时打印统计：文件数、chunk 数、耗时
+    config.validate()
+    config.ensure_dirs()
 
-    提示：用 argparse，不要用 sys.argv 硬取。
-    """
-    raise NotImplementedError("补完 main")
+    if args.reset:
+        from rag_app.core.embeddings import get_embeddings
+        from rag_app.retrieval.store import VectorStore
+
+        VectorStore(get_embeddings()).reset()
+        print("已清空向量库")
+
+    result = run(args.dir)
+
+    if result["files"] == 0:
+        print(f"没有找到文件。把 .txt / .md 放进 {args.dir or config.KNOWLEDGE_BASE_DIR} 再试。")
+        return 1
+
+    print(
+        f"完成：{result['files']} 个文件 → "
+        f"{result['chunks']} 个 chunk，耗时 {result['seconds']}s"
+    )
+    return 0
 
 
 if __name__ == "__main__":
-    config.ensure_dirs()
-    main()
+    raise SystemExit(main())
