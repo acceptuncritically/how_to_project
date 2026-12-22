@@ -1,46 +1,49 @@
 """
-core/embeddings.py —— 向量模型工厂
+core/embeddings.py —— 向量模型工厂（参考答案）
 
-职责：创建 embedding 客户端。全项目只有这里 new 一次。
-约束：只依赖 config。
-
-为什么必须有这个文件：
-    你 rag.py 里那条注释写得非常对 ——
-        「入库和检索必须使用同一套向量模型配置，保证两边向量在同一个空间」
-
-    但它是注释。注释不会阻止你犯错。
-
-    把 embedding 的创建收进这一个函数之后，
-    入库和检索拿到的是同一个工厂的产物，
-    想不一致都难 —— 约束从"人的记忆"变成了"代码结构"。
-
-    这是本骨架最重要的一个示范：
-    **能靠结构保证的事，不要靠注释提醒。**
+对应你空白骨架里的 TODO 24
 """
 
-from langchain_core.embeddings import Embeddings
+import logging
+from functools import lru_cache
+
+from langchain_openai import OpenAIEmbeddings
 
 from rag_app import config
 
+log = logging.getLogger(__name__)
 
-def get_embeddings() -> Embeddings:
-    """
-    TODO 24：返回向量模型
 
-    你原来的写法（全能私人助理.py 第 14-18 行）：
+# ══════════════════════════════════════════════════════════════════════
+# ✅ TODO 24 参考答案：创建向量模型
+# ══════════════════════════════════════════════════════════════════════
+#
+# 为什么这么写：
+#
+#   1. 用 langchain_openai.OpenAIEmbeddings，不用 langchain_community 里的
+#      你原来的写法 import 的是 langchain_community.embeddings.OpenAIEmbeddings，
+#      那个已经废弃了，新版会在 import 时警告。
+#      现在的正确位置是 langchain_openai。
+#
+#   2. check_embedding_ctx_length=False —— 这个参数是关键
+#      默认 True 时，langchain 会用 tiktoken 去数 token 长度。
+#      但 tiktoken 只认 OpenAI 的分词器，遇到智谱的 embedding-3 会报错。
+#      网上大量"国产 embedding 报错"的帖子，根源都是这个参数。
+#
+#   3. base_url 结尾不要带 /embeddings
+#      SDK 自己会拼。多写一段会变成 /v4/embeddings/embeddings → 404。
+#
+#   4. @lru_cache(maxsize=1)
+#      向量模型必须全局只有一个实例。
+#      这正好落实了你 rag.py 里那条注释说的"入库和检索必须用同一套配置"——
+#      现在它不靠注释保证，靠代码保证。
 
-        embeddings = OpenAIEmbeddings(
-            model="embedding-3",
-            openai_api_key=os.environ["ZHIPU_API_KEY"],
-            openai_api_base="https://open.bigmodel.cn/api/paas/v4",
-        )
-
-    把它搬过来，但做两点改进：
-        1. model / key / base_url 全部从 config 取，不写死
-        2. 模块级缓存 —— 每次调用都新建客户端很浪费，用 functools.lru_cache
-
-    注意 os.environ["ZHIPU_API_KEY"] 这种写法，key 不存在时会抛 KeyError，
-    报错信息是 "ZHIPU_API_KEY" —— 完全看不出是配置问题。
-    改成 config.validate() 里统一检查，报错会清楚得多。
-    """
-    raise NotImplementedError("补完 get_embeddings")
+@lru_cache(maxsize=1)
+def get_embeddings() -> OpenAIEmbeddings:
+    log.debug("初始化向量模型：%s", config.EMBEDDING_MODEL)
+    return OpenAIEmbeddings(
+        model=config.EMBEDDING_MODEL,
+        api_key=config.ZHIPU_API_KEY,
+        base_url=config.EMBEDDING_BASE_URL,
+        check_embedding_ctx_length=False,
+    )
